@@ -1,7 +1,7 @@
 name: Test formula
 
 # Builds the formula from source and runs its test block on macOS (Apple
-# Silicon and Intel) and Linux, the way a user's `brew install` does. The test
+# Silicon) and Linux, the way a user's `brew install` does. The test
 # block checks that the RDP tab (GtkFrdp) and the gtkghostty terminal widget
 # load, so a formula that installs without them fails here.
 #
@@ -28,7 +28,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel, ubuntu-latest]
+        # No Intel Mac: Homebrew ships no Intel bottles any more (Tier 3), so
+        # an Intel runner compiles every dependency, LLVM and Rust included,
+        # and runs into the 6-hour job limit before it reaches sshPilot.
+        os: [macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       # Installs Homebrew where the runner has none (Linux) and taps this
