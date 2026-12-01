@@ -210,8 +210,15 @@ class Sshpilot < Formula
       cp r.cached_download, ghostty_cache/File.basename(r.url)
     end
     ENV.prepend_path "PATH", Formula["python@3.14"].opt_libexec/"bin"
-    system "scripts/build-gtk4-frdp.sh", prefix
-    system "scripts/build-gtkghostty.sh", prefix
+    # --libdir=lib: meson's default on a Debian-like Linux host is
+    # lib/<triplet>, where neither Homebrew nor GI_TYPELIB_PATH below look.
+    system "scripts/build-gtk4-frdp.sh", prefix, "--libdir=lib"
+    # scripts/build-gtkghostty.sh, with Homebrew's meson arguments.
+    system "python3", "packaging/windows/libghostty-vt/build.py", "--prebuilt", "--prefix", prefix
+    ENV.prepend_path "PKG_CONFIG_PATH", lib/"pkgconfig"
+    system "meson", "setup", "build-gtkghostty", "subprojects/gtkghostty", *std_meson_args
+    system "meson", "compile", "-C", "build-gtkghostty", "--verbose"
+    system "meson", "install", "-C", "build-gtkghostty"
 
     # Stage run.py inside libexec so the bin/ shim has a stable
     # invocation target; pip installed the sshpilot package itself,
@@ -283,14 +290,6 @@ class Sshpilot < Formula
   end
 
   test do
-    # Smoke test: the shim executes, Python resolves the sshpilot
-    # package, and the runtime exits when handed --help (or fails
-    # gracefully on missing display — that path is still a success
-    # signal because it proves the import + main entry are reachable).
-    output = shell_output("#{bin}/sshpilot --help 2>&1", 0)
-    assert_match(/sshpilot|usage|--help/i, output)
-    assert_predicate prefix/"SSHPilot.app/Contents/MacOS/SSHPilot", :executable? if OS.mac?
-
     # The RDP tab and the gtkghostty terminal widget load.
     ENV["GI_TYPELIB_PATH"] = "#{opt_lib}/girepository-1.0:#{HOMEBREW_PREFIX}/lib/girepository-1.0"
     system libexec/"bin/python", "-c", <<~PY
@@ -300,5 +299,13 @@ class Sshpilot < Formula
       from gi.repository import GtkFrdp, GtkGhostty
       print(GtkFrdp.Display.__gtype__.name, GtkGhostty.Terminal.__gtype__.name)
     PY
+
+    # Smoke test: the shim executes, Python resolves the sshpilot
+    # package, and the runtime exits when handed --help (or fails
+    # gracefully on missing display — that path is still a success
+    # signal because it proves the import + main entry are reachable).
+    # system rather than shell_output: on failure the output stays in the log.
+    system bin/"sshpilot", "--help"
+    assert_predicate prefix/"SSHPilot.app/Contents/MacOS/SSHPilot", :executable? if OS.mac?
   end
 end
