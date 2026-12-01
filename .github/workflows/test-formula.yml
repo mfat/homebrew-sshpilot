@@ -44,6 +44,22 @@ jobs:
       - name: Formula test
         run: brew test --verbose mfat/sshpilot/sshpilot
 
+      # Outside Homebrew's test sandbox, which on macOS keeps GTK from the
+      # window server: the app starts, and both widgets import through GI
+      # the way the app loads them.
+      - name: Run the installed app
+        run: |
+          sshpilot --help
+          keg="$(brew --prefix mfat/sshpilot/sshpilot)"
+          GI_TYPELIB_PATH="$keg/lib/girepository-1.0:$(brew --prefix)/lib/girepository-1.0" \
+            "$keg/libexec/bin/python" -c '
+          import gi
+          gi.require_version("GtkFrdp", "4.0")
+          gi.require_version("GtkGhostty", "1")
+          from gi.repository import GtkFrdp, GtkGhostty
+          print(GtkFrdp.Display.__gtype__.name, GtkGhostty.Terminal.__gtype__.name)
+          '
+
       - name: Build logs
         if: failure()
         uses: actions/upload-artifact@v4

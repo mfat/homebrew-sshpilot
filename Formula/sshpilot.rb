@@ -290,14 +290,22 @@ class Sshpilot < Formula
   end
 
   test do
-    # The RDP tab and the gtkghostty terminal widget load.
-    ENV["GI_TYPELIB_PATH"] = "#{opt_lib}/girepository-1.0:#{HOMEBREW_PREFIX}/lib/girepository-1.0"
+    # The RDP tab and the gtkghostty terminal widget: typelibs installed, and
+    # each library loads and registers its widget type. Through ctypes, not
+    # `from gi.repository import ...`: importing them starts GTK, which the
+    # macOS test sandbox stops from reaching the window server (abort). The
+    # tap's CI also imports them through GI outside the sandbox.
+    assert_path_exists lib/"girepository-1.0/GtkFrdp-4.0.typelib"
+    assert_path_exists lib/"girepository-1.0/GtkGhostty-1.typelib"
     system libexec/"bin/python", "-c", <<~PY
-      import gi
-      gi.require_version("GtkFrdp", "4.0")
-      gi.require_version("GtkGhostty", "1")
-      from gi.repository import GtkFrdp, GtkGhostty
-      print(GtkFrdp.Display.__gtype__.name, GtkGhostty.Terminal.__gtype__.name)
+      import ctypes, glob
+      for pattern, symbol in (("libgtk4-frdp-4.0.*", "frdp_display_get_type"),
+                              ("libgtkghostty-1.*", "gtk_ghostty_terminal_get_type")):
+          path = sorted(glob.glob("#{lib}/" + pattern))[0]
+          gtype = getattr(ctypes.CDLL(path), symbol)
+          gtype.restype = ctypes.c_size_t
+          assert gtype() != 0, symbol
+          print(path, "ok")
     PY
 
     # Smoke test: the shim executes, Python resolves the sshpilot
@@ -305,7 +313,9 @@ class Sshpilot < Formula
     # gracefully on missing display — that path is still a success
     # signal because it proves the import + main entry are reachable).
     # system rather than shell_output: on failure the output stays in the log.
-    system bin/"sshpilot", "--help"
+    # Linux only: on macOS it starts GTK, which aborts in the test sandbox;
+    # the tap's CI runs it there outside the sandbox.
+    system bin/"sshpilot", "--help" if OS.linux?
     assert_predicate prefix/"SSHPilot.app/Contents/MacOS/SSHPilot", :executable? if OS.mac?
   end
 end
