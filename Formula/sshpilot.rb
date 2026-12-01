@@ -36,6 +36,13 @@ class Sshpilot < Formula
   depends_on "sshpass"
   depends_on "vte3"
 
+  # Apple Silicon only on macOS: Homebrew ships no Intel bottles, so on an
+  # Intel Mac the first install compiled every dependency (LLVM and Rust
+  # among them) for hours. Intel Macs use the DMG from the releases page.
+  on_macos do
+    depends_on arch: :arm64
+  end
+
   # Python runtime deps from pyproject.toml + their transitive
   # deps, pinned for `virtualenv_install_with_resources`.
   # PyGObject + pycairo come from the keg-only `pygobject3` +

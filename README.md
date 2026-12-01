@@ -10,18 +10,10 @@ brew install sshpilot
 ```
 ## Run
 
-On macOS, you can run SSH Pilot by typing these commands depending on your architecture:
-
-For Apple Silicon:
+On macOS (Apple Silicon):
 
 ```
 /opt/homebrew/bin/sshpilot
-```
-
-For Intel macs:
-
-```
-/usr/local/bin/sshpilot
 ```
 
 On Linux:
@@ -29,7 +21,11 @@ On Linux:
 sshpilot
 ```
 
-Works on macOS Homebrew and Linuxbrew. The formula is build-from-source; first install pulls the GTK4 stack (gtk4, libadwaita, vte3, gtksourceview5, py3cairo, pygobject3, sshpass, etc.) and a Python virtualenv carrying paramiko / cryptography / keyring / psutil.
+Works on macOS Homebrew (Apple Silicon) and Linuxbrew. On an **Intel Mac**,
+install the DMG from the [releases page](https://github.com/mfat/sshpilot/releases)
+instead: Homebrew has no prebuilt packages for Intel Macs any more, so the
+formula would compile its whole dependency tree, which takes hours, and it
+refuses to install there. The formula is build-from-source; first install pulls the GTK4 stack (gtk4, libadwaita, vte3, gtksourceview5, py3cairo, pygobject3, sshpass, etc.) and a Python virtualenv carrying paramiko / cryptography / keyring / psutil.
 
 ## Application Launcher (macOS)
 You can use [Platypus](https://sveinbjorn.org/platypus) to create a launcher for SSH Pilot. You need the correct path (for example: /usr/local/Cellar/sshpilot/4.7.9/bin/sshpilot)
