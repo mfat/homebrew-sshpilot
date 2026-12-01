@@ -178,7 +178,10 @@ class Sshpilot < Formula
     # every `resource` block above, then installs the package
     # itself. Replaces the manual `system pip` calls from the
     # initial draft that hit the without-pip venv failure.
-    virtualenv_install_with_resources(without: GHOSTTY_VT_RESOURCES)
+    # Only the libghostty-vt resources this platform defines: `without:`
+    # rejects a name that is not a resource here.
+    ghostty_vt = resources.map(&:name) & GHOSTTY_VT_RESOURCES
+    virtualenv_install_with_resources(without: ghostty_vt)
 
     # Bridge PyGObject + pycairo from their formula installs into
     # the virtualenv's import path so the runtime can resolve `gi`
@@ -200,9 +203,7 @@ class Sshpilot < Formula
     # never reaches for the network.
     ghostty_cache = buildpath/"vendor/.cache/libghostty-vt"
     ghostty_cache.mkpath
-    GHOSTTY_VT_RESOURCES.each do |name|
-      next unless resources.any? { |r| r.name == name }
-
+    ghostty_vt.each do |name|
       r = resource(name)
       r.fetch
       cp r.cached_download, ghostty_cache/File.basename(r.url)
