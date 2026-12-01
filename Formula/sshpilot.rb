@@ -203,9 +203,10 @@ class Sshpilot < Formula
     # never reaches for the network.
     ghostty_cache = buildpath/"vendor/.cache/libghostty-vt"
     ghostty_cache.mkpath
+    # brew downloads and checks every resource before the sandboxed build;
+    # fetching again here would need the lock directory the sandbox denies.
     ghostty_vt.each do |name|
       r = resource(name)
-      r.fetch
       cp r.cached_download, ghostty_cache/File.basename(r.url)
     end
     ENV.prepend_path "PATH", Formula["python@3.14"].opt_libexec/"bin"
