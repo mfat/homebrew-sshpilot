@@ -1,0 +1,61 @@
+name: Test formula
+
+# Builds the formula from source and runs its test block on macOS (Apple
+# Silicon and Intel) and Linux, the way a user's `brew install` does. The test
+# block checks that the RDP tab (GtkFrdp) and the gtkghostty terminal widget
+# load, so a formula that installs without them fails here.
+#
+# Runs on every change to the formula -- including the release bumps that
+# sshpilot's homebrew.yml pushes -- and by hand.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Formula/**'
+      - '.github/workflows/test-formula.yml'
+  pull_request:
+    paths:
+      - 'Formula/**'
+      - '.github/workflows/test-formula.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # Installs Homebrew where the runner has none (Linux) and taps this
+      # checkout as mfat/sshpilot.
+      - uses: Homebrew/actions/setup-homebrew@main
+
+      - name: Install from source
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: brew install --build-from-source --verbose mfat/sshpilot/sshpilot
+
+      - name: Formula test
+        run: brew test --verbose mfat/sshpilot/sshpilot
+
+      - name: Build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brew-logs-${{ matrix.os }}
+          path: ~/Library/Logs/Homebrew/
+          if-no-files-found: ignore
+
+      - name: Build logs (Linux)
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: brew-logs-linux
+          path: ~/.cache/Homebrew/Logs/
+          if-no-files-found: ignore
