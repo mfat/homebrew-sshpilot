@@ -8,6 +8,8 @@ class Sshpilot < Formula
   license "GPL-3.0-only"
   head "https://github.com/mfat/sshpilot.git", branch: "main"
 
+  depends_on "meson" => :build
+  depends_on "ninja" => :build
   depends_on "pkg-config" => :build
   # bcrypt 5.x + cryptography 35+ build their low-level crypto via
   # Rust (maturin / setuptools-rust). Build-only dep — no runtime
@@ -17,6 +19,8 @@ class Sshpilot < Formula
   depends_on "rust" => :build
 
   depends_on "adwaita-icon-theme"
+  # The RDP tab's gtk4-frdp widget (subprojects/gtk4-frdp) links FreeRDP 3.
+  depends_on "freerdp"
   depends_on "gobject-introspection"
   depends_on "gtk4"
   depends_on "gtksourceview5"
@@ -125,6 +129,43 @@ class Sshpilot < Formula
     sha256 "d75e02c268746e1b8144c278978b6e98e85de6ad16f8e4b0844a154557eca991"
   end
 
+  # libghostty-vt for the gtkghostty terminal widget, as every sshPilot
+  # package bundles it. Same files and SHA-256 pins as sshPilot's
+  # packaging/windows/libghostty-vt/build.py, which installs them; staged into
+  # its download cache because the build sandbox has no network.
+  GHOSTTY_VT_RESOURCES = %w[libghostty-vt-source libghostty-vt-xcframework libghostty-vt-linux].freeze
+
+  on_macos do
+    # Ghostty's official static library (arm64 + x86_64) ...
+    resource "libghostty-vt-xcframework" do
+      url "https://release.files.ghostty.org/libghostty-vt/1.0.0/ghostty-vt-1.0.0.xcframework.zip"
+      sha256 "2c32b7409b2b6c2ef6cfd606526de357762ad458bdc27134ad074e86506a8bc2"
+    end
+
+    # ... and the release source, for the licence files the XCFramework lacks.
+    resource "libghostty-vt-source" do
+      url "https://release.files.ghostty.org/libghostty-vt/1.0.0/libghostty-vt-1.0.0.tar.gz"
+      sha256 "4a6ef758be721923e1969e7b81b443dcc92d8dd3fb5a39600c03a8817a753676"
+    end
+  end
+
+  on_linux do
+    # gtkghostty's CI build of the official release (glibc 2.31, baseline CPU).
+    on_intel do
+      resource "libghostty-vt-linux" do
+        url "https://github.com/mfat/gtkghostty/releases/download/v0.2.0/libghostty-vt-1.0.0-linux-x86_64.tar.gz"
+        sha256 "1f89ef0ca0dc329c5b6b782d37f97492e3a9deb44b112dd4f4a4e58e74d67b9a"
+      end
+    end
+
+    on_arm do
+      resource "libghostty-vt-linux" do
+        url "https://github.com/mfat/gtkghostty/releases/download/v0.2.0/libghostty-vt-1.0.0-linux-aarch64.tar.gz"
+        sha256 "5f1f47b6f2b415a80e482076e0cf259d904de5d0481290d37dbf792c290267f3"
+      end
+    end
+  end
+
   def install
     # PyNaCl's wheel build invokes its bundled libsodium copy
     # unless told otherwise. SODIUM_INSTALL=system points it at
@@ -137,7 +178,7 @@ class Sshpilot < Formula
     # every `resource` block above, then installs the package
     # itself. Replaces the manual `system pip` calls from the
     # initial draft that hit the without-pip venv failure.
-    virtualenv_install_with_resources
+    virtualenv_install_with_resources(without: GHOSTTY_VT_RESOURCES)
 
     # Bridge PyGObject + pycairo from their formula installs into
     # the virtualenv's import path so the runtime can resolve `gi`
@@ -152,6 +193,24 @@ class Sshpilot < Formula
       #{pycairo_path}
     PTH
 
+    # The RDP tab (gtk4-frdp) and the gtkghostty terminal widget, built with
+    # the scripts sshPilot's own macOS bundle uses, into this keg like any
+    # Homebrew GObject Introspection library. build.py finds the
+    # libghostty-vt files already in its cache, checks their SHA-256 and
+    # never reaches for the network.
+    ghostty_cache = buildpath/"vendor/.cache/libghostty-vt"
+    ghostty_cache.mkpath
+    GHOSTTY_VT_RESOURCES.each do |name|
+      next unless resources.any? { |r| r.name == name }
+
+      r = resource(name)
+      r.fetch
+      cp r.cached_download, ghostty_cache/File.basename(r.url)
+    end
+    ENV.prepend_path "PATH", Formula["python@3.14"].opt_libexec/"bin"
+    system "scripts/build-gtk4-frdp.sh", prefix
+    system "scripts/build-gtkghostty.sh", prefix
+
     # Stage run.py inside libexec so the bin/ shim has a stable
     # invocation target; pip installed the sshpilot package itself,
     # but run.py is the operator-facing entry that adjusts sys.path
@@ -162,7 +221,7 @@ class Sshpilot < Formula
     # GI typelib + XDG share paths Homebrew installs them at.
     (bin/"sshpilot").write <<~SHIM
       #!/bin/bash
-      export GI_TYPELIB_PATH="#{HOMEBREW_PREFIX}/lib/girepository-1.0${GI_TYPELIB_PATH:+:${GI_TYPELIB_PATH}}"
+      export GI_TYPELIB_PATH="#{opt_lib}/girepository-1.0:#{HOMEBREW_PREFIX}/lib/girepository-1.0${GI_TYPELIB_PATH:+:${GI_TYPELIB_PATH}}"
       export XDG_DATA_DIRS="#{HOMEBREW_PREFIX}/share${XDG_DATA_DIRS:+:${XDG_DATA_DIRS}}"
       exec "#{libexec}/bin/python" "#{libexec}/run.py" "$@"
     SHIM
@@ -229,5 +288,15 @@ class Sshpilot < Formula
     output = shell_output("#{bin}/sshpilot --help 2>&1", 0)
     assert_match(/sshpilot|usage|--help/i, output)
     assert_predicate prefix/"SSHPilot.app/Contents/MacOS/SSHPilot", :executable? if OS.mac?
+
+    # The RDP tab and the gtkghostty terminal widget load.
+    ENV["GI_TYPELIB_PATH"] = "#{opt_lib}/girepository-1.0:#{HOMEBREW_PREFIX}/lib/girepository-1.0"
+    system libexec/"bin/python", "-c", <<~PY
+      import gi
+      gi.require_version("GtkFrdp", "4.0")
+      gi.require_version("GtkGhostty", "1")
+      from gi.repository import GtkFrdp, GtkGhostty
+      print(GtkFrdp.Display.__gtype__.name, GtkGhostty.Terminal.__gtype__.name)
+    PY
   end
 end
