@@ -3,8 +3,8 @@ class Sshpilot < Formula
 
   desc "SSH connection manager and terminal with GTK4/libadwaita UI"
   homepage "https://github.com/mfat/sshpilot"
-  url "https://github.com/mfat/sshpilot/archive/refs/tags/v6.5.9.tar.gz"
-  sha256 "3a2f3bf75b3983fe542499e4c7024ce3527ec5c5622045be1a6f906ceaad2bd8"
+  url "https://github.com/mfat/sshpilot/archive/refs/tags/v6.6.0.tar.gz"
+  sha256 "f44ebd746764333959d41655da951bf2a17871226b8326f8d26d83e6a3aede1c"
   license "GPL-3.0-only"
   head "https://github.com/mfat/sshpilot.git", branch: "main"
 
